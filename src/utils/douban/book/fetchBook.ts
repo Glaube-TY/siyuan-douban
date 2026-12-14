@@ -71,7 +71,7 @@ export async function fetchDoubanBook(html: string): Promise<BookInfo> {
 
             isbn: extractInfo(doc, "ISBN")?.replace(/[^0-9X]/g, "") || "",
 
-            publishDate: extractInfo(doc, "出版年")?.replace(/年$/, ""),
+            publishDate: (extractInfo(doc, "出版年") ?? extractInfo(doc, "出版时间"))?.replace(/年$/, ""),
 
             pages: extractInfo(doc, "页数")?.replace(/页$/, ""),
 
