@@ -26,11 +26,16 @@ function fixture() {
     async function fetchSyncPost(url, body) {
         calls.push({ url, body });
         switch (url) {
-            case "/api/av/addAttributeViewKey":
-                assert.equal(body.keyName, "出版时间");
-                assert.equal(body.keyType, "text");
-                columns.push({ key: { id: body.keyID, name: body.keyName, type: body.keyType }, values: [] });
+            case "/api/av/addAttributeViewKey": {
+                const previous = columns.findIndex(c => c.key.id === body.previousKeyID);
+                assert.ok(previous >= 0);
+                if (body.keyName === "出版时间") {
+                    assert.equal(columns[previous].key.name, "出版年");
+                    assert.equal(body.keyType, "text");
+                }
+                columns.splice(previous + 1, 0, { key: { id: body.keyID, name: body.keyName, type: body.keyType }, values: [] });
                 return good(null);
+            }
             case "/api/av/getAttributeView": return good({ av: { keyValues: structuredClone(columns) } });
             case "/api/av/getAttributeViewKeysByAvID": return good(columns.map(c => structuredClone(c.key)));
             case "/api/av/appendAttributeViewDetachedBlocksWithValues":
@@ -139,6 +144,18 @@ function fixture() {
 }
 
 (async () => {
+    for (const layout of ["new", "year last", "year in place"]) await test("publication column order: " + layout, async () => {
+        const f = fixture();
+        if (layout === "new") f.columns.splice(1);
+        if (layout === "year last") f.columns.splice(f.columns.findIndex(c => c.key.name === "出版年") + 1);
+        assert.equal((await f.save({ addNotes: false })).code, 0);
+        const names = f.columns.map(c => c.key.name);
+        const year = names.indexOf("出版年");
+        assert.equal(names[year + 1], "出版时间");
+        if (layout !== "year last") {
+            assert.deepEqual(names.slice(year - 1, year + 4), ["出版社", "出版年", "出版时间", "出品方", "丛书"]);
+        }
+    });
     await test("publication text keeps month precision in the database and note", async () => {
         const f = fixture();
         const { publicationFields } = f.load("src/utils/douban/book/fetchBook.ts");

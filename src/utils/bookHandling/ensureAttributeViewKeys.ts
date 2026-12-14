@@ -47,8 +47,12 @@ export async function ensureAttributeViewKeys(
         }
     }
 
-    // 检查并添加缺失的属性列
-    for (const attributeName of requiredAttributes) {
+    // 其他列按逆序插到原末列之后。最后再插入出版时间，避免出版年原本在末尾时被其他列隔开。
+    const attributes = requiredAttributes.filter(name => name !== "出版时间");
+    if (requiredAttributes.includes("出版时间")) attributes.push("出版时间");
+    let publishYearID = databaseKeys.find(key => key.name === "出版年")?.id;
+    const lastKeyID = databaseKeys.at(-1)?.id || "";
+    for (const attributeName of attributes) {
         if (attributeName === BOOK_TITLE_KEY_NAME) {
             continue;
         }
@@ -62,14 +66,16 @@ export async function ensureAttributeViewKeys(
                 throw new Error(`未定义属性“${attributeName}”的字段类型，拒绝创建未知字段`);
             }
 
+            const keyID = generateUniqueBlocked();
             await addAttributeViewKey({
                 avID: avID,
-                keyID: generateUniqueBlocked(),
+                keyID,
                 keyName: attributeName,
                 keyType,
                 keyIcon: "",
-                previousKeyID: databaseKeys.at(-1)?.id || "",
+                previousKeyID: attributeName === "出版时间" ? publishYearID || lastKeyID : lastKeyID,
             });
+            if (attributeName === "出版年") publishYearID = keyID;
         }
     }
 
