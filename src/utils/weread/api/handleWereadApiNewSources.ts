@@ -308,6 +308,7 @@ export async function commitWereadNewSources(
               title: detail.title, subtitle: detail.subtitle || "", originalTitle: detail.originalTitle || "",
               author: detail.authors.join("、"), translator: detail.translators.join("、"),
               publisher: detail.publisher || "未知出版社", publishDate: detail.publishDate || "未知日期", producer: detail.producer || "",
+              publishTime: detail.publishTime || "",
               isbn, binding: detail.binding || "", series: detail.series || "", doubanRating: detail.rating || "无评分",
               doubanRatingCount: detail.ratingCount || "0", pages: detail.pages || "", price: detail.price || "",
               myRating: "未评分", bookCategory: "默认分类", readingStatus: "未读", startDate: "未开始", finishDate: "未完成",

@@ -1,7 +1,15 @@
 import { getAttributeViewKeysByAvID, addAttributeViewKey, appendAttributeViewDetachedBlocksWithValues, getAttributeView } from "@/api";
+import { t } from "../i18n";
 import { changeMainKeyName } from './changeMainKeyName';
 import { generateUniqueBlocked } from '../core/formatOp';
 import { BOOK_TITLE_KEY_NAME, findBookPrimaryKey, findBookPrimaryKeyValue } from './bookDatabasePrimaryKey';
+
+export function verifyPublishTimeKey(keys: { id?: string; name?: string; type?: string }[], plugin: unknown) {
+    const matches = keys.filter(key => key?.name?.trim() === "出版时间");
+    if (matches.length !== 1 || !matches[0].id || matches[0].type !== "text") {
+        throw new Error(t(plugin, "bookPublishTimeInvalid", "无法确认数据库中有唯一的「出版时间」文本列，请检查字段名称和类型。"));
+    }
+}
 
 /**
  * 确保数据库包含所有必需的属性列

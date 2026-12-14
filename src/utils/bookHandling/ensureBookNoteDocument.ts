@@ -70,6 +70,7 @@ function noteTemplate(book: any, target: Awaited<ReturnType<typeof readBookNoteT
         author: Array.isArray(book.authors) ? book.authors.join("、") : String(book.authors || ""),
         translator: Array.isArray(book.translators) ? book.translators.join("、") : String(book.translators || ""),
         publisher: book.publisher || "未知出版社", publishDate: book.publishDate || "未知日期", producer: book.producer || "",
+        publishTime: book.publishTime ?? book.publishDate ?? "",
         isbn: book.ISBN || book.isbn || "", binding: book.binding || "", series: book.series || "",
         doubanRating: book.rating ? String(book.rating) : "无评分", doubanRatingCount: String(book.ratingCount || "0"),
         pages: String(book.pages || ""), price: String(book.price || ""), myRating: book.myRating || "未评分",

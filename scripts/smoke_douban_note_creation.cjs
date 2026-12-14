@@ -26,6 +26,11 @@ function fixture() {
     async function fetchSyncPost(url, body) {
         calls.push({ url, body });
         switch (url) {
+            case "/api/av/addAttributeViewKey":
+                assert.equal(body.keyName, "出版时间");
+                assert.equal(body.keyType, "text");
+                columns.push({ key: { id: body.keyID, name: body.keyName, type: body.keyType }, values: [] });
+                return good(null);
             case "/api/av/getAttributeView": return good({ av: { keyValues: structuredClone(columns) } });
             case "/api/av/getAttributeViewKeysByAvID": return good(columns.map(c => structuredClone(c.key)));
             case "/api/av/appendAttributeViewDetachedBlocksWithValues":
@@ -84,6 +89,13 @@ function fixture() {
                 if (state.mode === "attrs-read-error") return bad("synthetic attribute read error");
                 return good(structuredClone(attrs.get(body.id) || {}));
             case "/api/av/setAttributeViewBlockAttr": {
+                if (body.value.date || body.value.text) {
+                    const column = columns.find(c => c.key.id === body.keyID);
+                    const cell = column.values.find(v => v.blockID === body.itemID);
+                    if (cell) Object.assign(cell, body.value);
+                    else column.values.push({ id: id(next++), blockID: body.itemID, ...body.value });
+                    return good(null);
+                }
                 if (state.beforeBind) state.beforeBind();
                 if (state.mode === "binding-rejected") return bad("synthetic binding error");
                 if (state.mode === "binding-noop") return good(null);
@@ -101,7 +113,6 @@ function fixture() {
     }
     function load(file) {
         const absolute = path.resolve(root, file);
-        if (absolute === path.join(root, "src/utils/core/formatOp.ts")) return { generateUniqueBlocked: () => id(next++), parseDateToTimestamp: () => null };
         if (absolute === path.join(root, "src/utils/core/getImg.ts")) return { getImage: async () => "", downloadCover: async () => "" };
         if (modules.has(absolute)) return modules.get(absolute).exports;
         const module = { exports: {} }; modules.set(absolute, module);
@@ -112,6 +123,7 @@ function fixture() {
             const base = name.startsWith("@/") ? path.join(root, "src", name.slice(2)) : path.resolve(path.dirname(absolute), name);
             return load(fs.existsSync(base + ".ts") ? base + ".ts" : path.join(base, "index.ts"));
         }, module, module.exports);
+        if (absolute.endsWith("/core/formatOp.ts")) module.exports.generateUniqueBlocked = () => id(next++);
         return module.exports;
     }
     const plugin = { i18n: {} };
@@ -127,6 +139,40 @@ function fixture() {
 }
 
 (async () => {
+    await test("publication text keeps month precision in the database and note", async () => {
+        const f = fixture();
+        const { publicationFields } = f.load("src/utils/douban/book/fetchBook.ts");
+        assert.deepEqual(publicationFields(" 2010年 "), { publishDate: "2010", publishTime: "2010年" });
+        const result = await f.save({ ...publicationFields("2007-1"), noteTemplate: "{{出版年}} / {{出版时间}}" });
+        assert.equal(result.code, 0);
+        assert.equal(f.columns.find(c => c.key.name === "出版年").values[0].date.content, new Date(2007, 0, 1).getTime());
+        assert.equal(f.columns.find(c => c.key.name === "出版时间").values[0].text.content, "2007-1");
+        assert.match(f.docs.get(result.rowBlockID), /2007-1 \/ 2007-1/);
+    });
+    await test("incremental update adds only publication text and skips missing source data", async () => {
+        const f = fixture();
+        assert.equal((await f.save({ publishDate: "2007-1" })).code, 0);
+        f.columns.splice(f.columns.findIndex(c => c.key.name === "出版时间"), 1);
+        const defaults = f.load("src/utils/core/configDefaults.ts").DEFAULT_SETTINGS;
+        f.plugin.loadData = async () => ({ ...defaults, bookDatabaseID: id(1) });
+        const service = f.load("src/utils/bookSearch/doubanBookUpdateService.ts");
+        const book = { isbn: f.book.ISBN };
+        const expected = await service.inspectDoubanLocalBookMatch(f.plugin, book);
+        const update = fields => service.updateEditedDoubanBookInDatabase(f.plugin, { ...book, ...fields }, expected);
+        await update({});
+        assert.ok(!f.columns.some(c => c.key.name === "出版时间"));
+        const fields = { publishDate: "2007-1", publishTime: "2007-1" };
+        assert.deepEqual((await update(fields)).updatedFields, ["出版时间"]);
+        assert.deepEqual((await update(fields)).updatedFields, []);
+        const edited = await update({ publishDate: "2010", publishTime: "2010年" });
+        assert.deepEqual(edited.updatedFields.sort(), ["出版年", "出版时间"].sort());
+        await update({ publishDate: "", publishTime: "" });
+        const column = f.columns.find(c => c.key.name === "出版时间");
+        assert.equal(column.values[0].text.content, "2010年");
+        assert.equal(f.columns.find(c => c.key.name === "出版年").values[0].date.content, new Date(2010, 0, 1).getTime());
+        column.key.type = "date";
+        await assert.rejects(update(fields), /出版时间/);
+    });
     for (const frontend of ["mobile", "desktop", "browser-mobile", "browser-desktop"]) await test("verified note creation on " + frontend, async () => {
         const f = fixture(); f.frontend = frontend;
         const result = await f.save(); assert.equal(result.code, 0);

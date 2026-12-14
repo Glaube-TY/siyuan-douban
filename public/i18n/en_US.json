@@ -711,6 +711,8 @@
     "bookPublicationInfo": "Publication Information",
     "bookPublicationInfoDesc": "Rating, edition, and binding",
     "bookPublisher": "Publisher",
+    "bookPublishTime": "Publication Date",
+    "bookPublishTimeInvalid": "Could not verify a unique text column named “出版时间”. Check the column name and type.",
     "bookPublishYear": "Publication Year",
     "bookProducer": "Producer",
     "bookSeries": "Series",

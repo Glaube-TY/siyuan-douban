@@ -1,5 +1,6 @@
 <script lang="ts">
     import { createEventDispatcher } from "svelte";
+    import { publicationFields } from "../../utils/douban/book/fetchBook";
     import { getImage } from "../../utils/core/getImg";
     import { t } from "../../utils/i18n";
 
@@ -48,17 +49,20 @@
         showCover = false;
     }
 
+    function editedBook() {
+        return { ...bookInfo, ...publicationFields(bookInfo.publishTime ?? bookInfo.publishDate) };
+    }
+
     function handleAdd() {
         if (!bookInfo || submitting || !canSubmit) return;
         dispatch("confirm", {
-            ...bookInfo,
+            ...editedBook(),
             ...(actionMode === "add" ? {
                 myRating: customRatings[myRatingIndex] || "",
                 bookCategory: customCategories[bookCategoryIndex] || "",
                 readingStatus: customReadingStatuses[readingStatusIndex] || "",
                 startDate: bookInfo.startDate || "",
                 finishDate: bookInfo.finishDate || "",
-                publishDate: bookInfo.publishDate || "",
             } : {}),
         });
     }
@@ -84,7 +88,7 @@
                     <span>{tx("bookDouban", "豆瓣图书")}</span>
                     <strong>{bookInfo.title || tx("bookUnknownTitle", "未知书名")}</strong>
                     <em>{Array.isArray(bookInfo.authors) ? bookInfo.authors.join(", ") : bookInfo.authors || tx("bookUnknownAuthor", "未知作者")}</em>
-                    <small>{bookInfo.publisher || tx("bookPublisherPending", "出版社待补充")}{bookInfo.publishDate ? ` · ${bookInfo.publishDate}` : ""}</small>
+                    <small>{bookInfo.publisher || tx("bookPublisherPending", "出版社待补充")}{bookInfo.publishTime ? ` · ${bookInfo.publishTime}` : ""}</small>
                 </div>
             </section>
 
@@ -103,7 +107,7 @@
                 <summary><span>{tx("bookPublicationInfo", "出版信息")}</span><small>{tx("bookPublicationInfoDesc", "评分、版本与装帧")}</small></summary>
                 <div class="mobile-detail-fields mobile-detail-fields-grid">
                     <label class="mobile-field-wide"><span>{tx("bookPublisher", "出版社")}</span><input class="b3-text-field" bind:value={bookInfo.publisher} /></label>
-                    <label><span>{tx("bookPublishYear", "出版年")}</span><input class="b3-text-field" bind:value={bookInfo.publishDate} /></label>
+                    <label><span>{tx("bookPublishTime", "出版时间")}</span><input class="b3-text-field" bind:value={bookInfo.publishTime} /></label>
                     <label><span>{tx("bookProducer", "出品方")}</span><input class="b3-text-field" bind:value={bookInfo.producer} /></label>
                     <label class="mobile-field-wide"><span>{tx("bookSeries", "丛书")}</span><input class="b3-text-field" bind:value={bookInfo.series} /></label>
                     <label><span>{tx("bookDoubanRating", "豆瓣评分")}</span><input class="b3-text-field" bind:value={bookInfo.rating} /></label>
@@ -187,7 +191,7 @@
                                 <label><span>{tx("bookPublisher", "出版社")}</span><input class="b3-text-field" bind:value={bookInfo.publisher} /></label>
                             </div>
                             <div class="field field-third">
-                                <label><span>{tx("bookPublishYear", "出版年")}</span><input class="b3-text-field" bind:value={bookInfo.publishDate} /></label>
+                                <label><span>{tx("bookPublishTime", "出版时间")}</span><input class="b3-text-field" bind:value={bookInfo.publishTime} /></label>
                             </div>
                             <div class="field field-third">
                                 <label><span>{tx("bookProducer", "出品方")}</span><input class="b3-text-field" bind:value={bookInfo.producer} /></label>
@@ -269,7 +273,7 @@
     <div class="douban-detail-footer">
         {#if canCompleteNote}
             <button class="b3-button b3-button--outline book-note-complete-button" disabled={submitting}
-                on:click={() => dispatch("completeNote", { ...bookInfo })}>
+                on:click={() => dispatch("completeNote", editedBook())}>
                 {completingNote ? tx("bookNoteCompleting", "补全中...") : tx("bookNoteCompleteAction", "补全读书笔记")}
             </button>
         {/if}

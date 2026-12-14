@@ -6,6 +6,7 @@ interface BookInfo {
     isbn: string;
     publisher?: string;
     publishDate?: string;
+    publishTime?: string;
     pages?: string;
     price?: string;
     originalTitle?: string;
@@ -27,6 +28,11 @@ const extractInfo = (doc: Document, label: string): string | null => {
     return span?.nextSibling?.textContent?.replace(/^[:：\s]+/, "")?.trim() || null;
 };
 
+export function publicationFields(value?: string | null) {
+    const publishTime = value?.trim() ?? "";
+    return { publishTime, publishDate: publishTime.replace(/年$/, "") };
+}
+
 export async function fetchDoubanBook(html: string): Promise<BookInfo> {
     try {
         const parser = new DOMParser();
@@ -40,7 +46,6 @@ export async function fetchDoubanBook(html: string): Promise<BookInfo> {
         }
 
         return {
-
             title: doc.querySelector("h1")?.textContent?.trim() || "未知书名",
 
             subtitle: document.evaluate(
@@ -71,7 +76,7 @@ export async function fetchDoubanBook(html: string): Promise<BookInfo> {
 
             isbn: extractInfo(doc, "ISBN")?.replace(/[^0-9X]/g, "") || "",
 
-            publishDate: (extractInfo(doc, "出版年") ?? extractInfo(doc, "出版时间"))?.replace(/年$/, ""),
+            ...publicationFields(extractInfo(doc, "出版年") ?? extractInfo(doc, "出版时间")),
 
             pages: extractInfo(doc, "页数")?.replace(/页$/, ""),
 

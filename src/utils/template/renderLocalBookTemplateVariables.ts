@@ -6,6 +6,7 @@ export interface LocalBookTemplateVariables {
     translator: string;
     publisher: string;
     publishDate: string;
+    publishTime: string;
     producer: string;
     isbn: string;
     binding: string;
@@ -34,6 +35,7 @@ export const LOCAL_BOOK_TEMPLATE_VARIABLES: ReadonlyArray<readonly [keyof LocalB
     ["translator", "译者"],
     ["publisher", "出版社"],
     ["publishDate", "出版年"],
+    ["publishTime", "出版时间"],
     ["producer", "出品方"],
     ["isbn", "ISBN"],
     ["binding", "装帧"],

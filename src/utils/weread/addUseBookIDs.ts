@@ -2,7 +2,7 @@ import { extractWereadBookIdentityFailure, type WereadBookIdentityFailure } from
 import { parseDateToTimestamp } from '../core/formatOp';
 import { sql, getAttributeView, createDocWithMd } from "@/api";
 import { downloadWereadCoverSafely } from './downloadWereadCover';
-import { ensureAttributeViewKeys, appendBookToAttributeView } from '../bookHandling/ensureAttributeViewKeys';
+import { ensureAttributeViewKeys, appendBookToAttributeView, verifyPublishTimeKey } from '../bookHandling/ensureAttributeViewKeys';
 import { bindBookToNote } from '../bookHandling/bindBookToNote';
 import { buildBookIdentityRows } from '../bookHandling/bookDeduplication';
 import { matchWereadBookIdentity, claimWereadBookIDOnExistingRow, bookIdentityFailureMessage } from './api/wereadBookIdentity';
@@ -42,6 +42,7 @@ export async function addUseBookIDsToDatabase(plugin: any, avID: string, bookDet
         try {
             row = await ensureExistingBookNoteDocument(plugin, avID, match.row, { bookID, isbn: bookDetail.isbn }, async () => ({
                 title: bookDetail.title, author: bookDetail.author || "", publisher: bookDetail.publisher || "",
+                publishTime: bookDetail.publishTime || "",
                 publishDate: bookDetail.publishTime ? String(parseDateToTimestamp(bookDetail.publishTime)) : "",
                 isbn: bookDetail.isbn || "", cover: bookDetail.cover || "", description: bookDetail.intro || "",
                 wereadRating: formatWereadRatingPercent(bookDetail.newRating),
@@ -61,10 +62,11 @@ export async function addUseBookIDsToDatabase(plugin: any, avID: string, bookDet
     }
 
     // 定义书籍属性列
-    const requiredBookAttributes = ["封面", "作者", "译者", "出版社", "出版年", "ISBN", "定价", "书籍分类", "书籍简介", "微信读书评分", "微信读书评分人数", "bookID"].reverse();
+    const requiredBookAttributes = ["封面", "作者", "译者", "出版社", "出版年", "出版时间", "ISBN", "定价", "书籍分类", "书籍简介", "微信读书评分", "微信读书评分人数", "bookID"].reverse();
 
     // 确保数据库包含所有必需的属性列
     const databaseKeys = await ensureAttributeViewKeys(avID, requiredBookAttributes, getAttributeType);
+    verifyPublishTimeKey(databaseKeys, plugin);
 
     // 下载封面
     const originalCover = bookDetail.cover || "";
@@ -97,6 +99,7 @@ export async function addUseBookIDsToDatabase(plugin: any, avID: string, bookDet
         author: bookDetail.author || "",
         translator: "",
         publisher: bookDetail.publisher || "",
+        publishTime: bookDetail.publishTime || "",
         publishDate: bookDetail.publishTime ? String(parseDateToTimestamp(bookDetail.publishTime)) : "",
         producer: "",
         isbn: bookDetail.isbn ? String(bookDetail.isbn) : "",
@@ -142,6 +145,7 @@ function getAttributeType(attributeName: string): string {
         case "作者":
         case "译者":
         case "出版社":
+        case "出版时间":
         case "装帧":
         case "书籍简介":
         case "bookID":
@@ -253,6 +257,10 @@ function buildBlocksValues(databaseKeys: any[], bookDetail: any, _rowID: string)
                     formattedContent: "",
                     isNotEmpty: false
                 };
+                break;
+
+            case "出版时间":
+                keyValue.text = { content: bookDetail.publishTime || "" };
                 break;
 
             case "出版年":

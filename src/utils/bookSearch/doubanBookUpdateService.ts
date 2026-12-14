@@ -1,6 +1,7 @@
-import { getAttributeView, reloadAttributeView, setAttributeViewBlockAttrStrict } from "@/api";
+import { addAttributeViewKeyStrict, getAttributeView, reloadAttributeView, setAttributeViewBlockAttrStrict } from "@/api";
 import { downloadCover, getImage } from "../core/getImg";
-import { parseDateToTimestamp } from "../core/formatOp";
+import { verifyPublishTimeKey } from "../bookHandling/ensureAttributeViewKeys";
+import { generateUniqueBlocked, parseDateToTimestamp } from "../core/formatOp";
 import { getAttributeViewValueText } from "../bookHandling/bookDeduplication";
 import { findBookPrimaryKeyValue } from "../bookHandling/bookDatabasePrimaryKey";
 import { loadDatabaseSettings } from "../settings/databaseSettingsService";
@@ -88,6 +89,7 @@ const DOUBAN_FIELDS: readonly DoubanFieldDefinition[] = [
     { fieldName: "作者", sourceKey: "authors", valueType: "text", labelKey: "bookAuthor", fallback: "作者" },
     { fieldName: "译者", sourceKey: "translators", valueType: "text", labelKey: "bookTranslator", fallback: "译者" },
     { fieldName: "出版社", sourceKey: "publisher", valueType: "text", labelKey: "bookPublisher", fallback: "出版社" },
+    { fieldName: "出版时间", sourceKey: "publishTime", valueType: "text", labelKey: "bookPublishTime", fallback: "出版时间" },
     { fieldName: "出版年", sourceKey: "publishDate", valueType: "date", labelKey: "bookPublishYear", fallback: "出版年" },
     { fieldName: "出品方", sourceKey: "producer", valueType: "text", labelKey: "bookProducer", fallback: "出品方" },
     { fieldName: "丛书", sourceKey: "series", valueType: "text", labelKey: "bookSeries", fallback: "丛书" },
@@ -388,18 +390,30 @@ export async function updateEditedDoubanBookInDatabase(
     if (!isValidISBN(normalizedISBN)) throw new Error(stateChangedMessage);
     if (normalizedISBN !== normalizeISBN(expectedMatch.isbn)) throw new Error(stateChangedMessage);
 
-    let keyValues = await readKeyValues(database.avID);
-    const currentMatch = buildLocalMatch(database.avID, keyValues, normalizedISBN);
-    if (
-        currentMatch.status !== "matched"
-        || currentMatch.blockID !== expectedMatch.blockID
-    ) {
-        throw new Error(stateChangedMessage);
-    }
+    const readMatchedColumns = async () => {
+        const columns = await readKeyValues(database.avID);
+        const match = buildLocalMatch(database.avID, columns, normalizedISBN);
+        if (match.status !== "matched" || match.blockID !== expectedMatch.blockID
+            || !findBookPrimaryKeyValue(columns)?.key?.id
+            || !columns.find(column => getKeyName(column) === "ISBN")?.key?.id) {
+            throw new Error(stateChangedMessage);
+        }
+        return columns;
+    };
 
+    let keyValues = await readMatchedColumns();
+    if (hasMeaningfulValue(editedBookInfo.publishTime)) {
+        if (!keyValues.some(column => getKeyName(column) === "出版时间")) {
+            const previous = keyValues.find(column => getKeyName(column) === "出版年") ?? keyValues.at(-1);
+            await addAttributeViewKeyStrict({
+                avID: database.avID, keyID: generateUniqueBlocked(), keyName: "出版时间",
+                keyType: "text", keyIcon: "", previousKeyID: previous?.key?.id || "",
+            });
+            keyValues = await readMatchedColumns();
+        }
+        verifyPublishTimeKey(keyValues.map(column => column.key), plugin);
+    }
     const primaryKeyValue = findBookPrimaryKeyValue(keyValues);
-    const isbnKey = keyValues.find((keyValue) => getKeyName(keyValue) === "ISBN");
-    if (!primaryKeyValue?.key?.id || !isbnKey?.key?.id) throw new Error(stateChangedMessage);
 
     const skippedMissingFields: string[] = [];
     const skippedEmptyFields: string[] = [];
@@ -473,7 +487,7 @@ export async function updateEditedDoubanBookInDatabase(
                 } else {
                     const coverPath = await downloadCover(
                         coverData,
-                        String(editedBookInfo?.title || currentMatch.localTitle || "书籍"),
+                        String(editedBookInfo?.title || getAttributeViewValueText(findCell(primaryKeyValue, expectedMatch.blockID)) || "书籍"),
                     );
                     changedFields.push({
                         definition: COVER_FIELD,
@@ -517,11 +531,7 @@ export async function updateEditedDoubanBookInDatabase(
     if (successfulWrites.length > 0) {
         try {
             await reloadAttributeView(database.avID);
-            keyValues = await readKeyValues(database.avID);
-            const refreshedMatch = buildLocalMatch(database.avID, keyValues, normalizedISBN);
-            if (refreshedMatch.status !== "matched" || refreshedMatch.blockID !== expectedMatch.blockID) {
-                throw new Error(stateChangedMessage);
-            }
+            keyValues = await readMatchedColumns();
 
             for (const field of successfulWrites) {
                 const keyValue = field.definition.fieldName === "书名"

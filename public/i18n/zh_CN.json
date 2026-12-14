@@ -711,6 +711,8 @@
     "bookPublicationInfo": "出版信息",
     "bookPublicationInfoDesc": "评分、版本与装帧",
     "bookPublisher": "出版社",
+    "bookPublishTime": "出版时间",
+    "bookPublishTimeInvalid": "无法确认数据库中有唯一的「出版时间」文本列，请检查字段名称和类型。",
     "bookPublishYear": "出版年",
     "bookProducer": "出品方",
     "bookSeries": "丛书",

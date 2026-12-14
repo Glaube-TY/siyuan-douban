@@ -1,7 +1,7 @@
 import { getAttributeView, removeAttributeViewBlocks } from "@/api";
 import { parseDateToTimestamp } from '../core/formatOp';
 import { getImage, downloadCover } from "@/utils/core/getImg";
-import { ensureAttributeViewKeys, appendBookToAttributeView } from './ensureAttributeViewKeys';
+import { ensureAttributeViewKeys, appendBookToAttributeView, verifyPublishTimeKey } from './ensureAttributeViewKeys';
 import { bookNoteFailureResult, ensureBookNoteDocument, readBookNoteParent } from './ensureBookNoteDocument';
 import { t } from '../i18n';
 import { findBookByNormalizedTitle } from './bookDeduplication';
@@ -79,10 +79,11 @@ export async function loadAVData(avID: string, fullData: any, _plugin: any, opti
         }
 
         // 定义书籍属性列
-        const requiredBookAttributes = ["封面", "副标题", "原作名", "作者", "译者", "出版社", "出版年", "出品方", "丛书", "ISBN", "豆瓣评分", "评分人数", "定价", "页数", "装帧", "我的评分", "书籍分类", "阅读状态", "开始日期", "读完日期", "书籍简介", "作者介绍"].reverse();
+        const requiredBookAttributes = ["封面", "副标题", "原作名", "作者", "译者", "出版社", "出版年", "出版时间", "出品方", "丛书", "ISBN", "豆瓣评分", "评分人数", "定价", "页数", "装帧", "我的评分", "书籍分类", "阅读状态", "开始日期", "读完日期", "书籍简介", "作者介绍"].reverse();
 
         // 确保数据库包含所有必需的属性列
         const databaseKeys = await ensureAttributeViewKeys(avID, requiredBookAttributes, getAttributeType);
+        verifyPublishTimeKey(databaseKeys, _plugin);
 
         // 下载封面。封面失败不应阻断书籍元数据入库。
         if (/^https?:\/\//i.test(String(fullData.cover || ""))) {
@@ -133,6 +134,7 @@ function getAttributeType(attributeName: string): string {
         case "作者":
         case "译者":
         case "出版社":
+        case "出版时间":
         case "出品方":
         case "丛书":
         case "装帧":
@@ -265,6 +267,10 @@ function buildBlocksValues(databaseKeys: any[], fullData: any, _rowID: string) {
                     formattedContent: fullData.pages || "",
                     isNotEmpty: true
                 };
+                break;
+
+            case "出版时间":
+                keyValue.text = { content: fullData.publishTime ?? fullData.publishDate ?? "" };
                 break;
 
             case "出版年":
