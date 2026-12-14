@@ -49,7 +49,10 @@ export async function fetchDoubanBook(html: string): Promise<BookInfo> {
                 null,
                 XPathResult.FIRST_ORDERED_NODE_TYPE,
                 null
-            ).singleNodeValue?.nodeValue?.trim() || extractInfo(doc, "副标题"),
+            ).singleNodeValue?.nodeValue?.trim()
+                || extractInfo(doc, "副标题")
+                || doc.querySelector('h2.subtitle [property="v:subtitle"]')?.textContent?.trim()
+                || null,
 
             originalTitle: document.evaluate('//div[@id="info"]/span[contains(text(),"原作名")]/following-sibling::text()[1]', doc, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue?.nodeValue?.trim() || extractInfo(doc, "原作名"),
 
