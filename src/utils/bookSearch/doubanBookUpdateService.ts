@@ -403,11 +403,27 @@ export async function updateEditedDoubanBookInDatabase(
 
     let keyValues = await readMatchedColumns();
     if (hasMeaningfulValue(editedBookInfo.publishTime)) {
+        const timeIndex = keyValues.findIndex(column => getKeyName(column) === "出版时间");
+        if (timeIndex >= 0) verifyPublishTimeKey(keyValues.map(column => column.key), plugin);
+
+        if (!keyValues.some(column => getKeyName(column) === "出版年")) {
+            const previous = timeIndex > 0 ? keyValues[timeIndex - 1]
+                : keyValues.find(column => getKeyName(column) === "出版社") ?? keyValues.at(-1);
+            await addAttributeViewKeyStrict({
+                avID: database.avID, keyID: generateUniqueBlocked(), keyName: "出版年",
+                keyType: "date", keyIcon: "", previousKeyID: previous?.key?.id || "",
+            });
+            keyValues = await readMatchedColumns();
+        }
+        const years = keyValues.filter(column => getKeyName(column) === "出版年");
+        const year = years[0]?.key;
+        if (years.length !== 1 || !year?.id || year.type !== "date") {
+            throw new Error(tx(plugin, "bookUpdateVerificationFailed", "回读验证未通过"));
+        }
         if (!keyValues.some(column => getKeyName(column) === "出版时间")) {
-            const previous = keyValues.find(column => getKeyName(column) === "出版年") ?? keyValues.at(-1);
             await addAttributeViewKeyStrict({
                 avID: database.avID, keyID: generateUniqueBlocked(), keyName: "出版时间",
-                keyType: "text", keyIcon: "", previousKeyID: previous?.key?.id || "",
+                keyType: "text", keyIcon: "", previousKeyID: year.id,
             });
             keyValues = await readMatchedColumns();
         }

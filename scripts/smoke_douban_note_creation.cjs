@@ -166,10 +166,11 @@ function fixture() {
         assert.equal(f.columns.find(c => c.key.name === "出版时间").values[0].text.content, "2007-1");
         assert.match(f.docs.get(result.rowBlockID), /2007-1 \/ 2007-1/);
     });
-    await test("incremental update adds only publication text and skips missing source data", async () => {
+    for (const missing of [["出版时间"], ["出版年", "出版时间"], ["出版年"]]) await test("incremental update restores " + missing.join(", "), async () => {
         const f = fixture();
         assert.equal((await f.save({ publishDate: "2007-1" })).code, 0);
-        f.columns.splice(f.columns.findIndex(c => c.key.name === "出版时间"), 1);
+        for (const name of missing) f.columns.splice(f.columns.findIndex(c => c.key.name === name), 1);
+        const before = f.callsTo("/api/av/addAttributeViewKey").length;
         const defaults = f.load("src/utils/core/configDefaults.ts").DEFAULT_SETTINGS;
         f.plugin.loadData = async () => ({ ...defaults, bookDatabaseID: id(1) });
         const service = f.load("src/utils/bookSearch/doubanBookUpdateService.ts");
@@ -177,9 +178,13 @@ function fixture() {
         const expected = await service.inspectDoubanLocalBookMatch(f.plugin, book);
         const update = fields => service.updateEditedDoubanBookInDatabase(f.plugin, { ...book, ...fields }, expected);
         await update({});
-        assert.ok(!f.columns.some(c => c.key.name === "出版时间"));
+        assert.equal(f.callsTo("/api/av/addAttributeViewKey").length, before);
         const fields = { publishDate: "2007-1", publishTime: "2007-1" };
-        assert.deepEqual((await update(fields)).updatedFields, ["出版时间"]);
+        assert.deepEqual((await update(fields)).updatedFields.sort(), [...missing].sort());
+        assert.deepEqual(f.callsTo("/api/av/addAttributeViewKey").slice(before).map(c => c.body.keyName), missing);
+        const publisher = f.columns.findIndex(c => c.key.name === "出版社");
+        assert.deepEqual(f.columns.slice(publisher + 1, publisher + 3).map(c => [c.key.name, c.key.type]),
+            [["出版年", "date"], ["出版时间", "text"]]);
         assert.deepEqual((await update(fields)).updatedFields, []);
         const edited = await update({ publishDate: "2010", publishTime: "2010年" });
         assert.deepEqual(edited.updatedFields.sort(), ["出版年", "出版时间"].sort());
