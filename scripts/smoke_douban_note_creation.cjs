@@ -8,7 +8,7 @@ const id = n => "20000101000000-" + String(n).padStart(7, "0");
 let count = 0;
 async function test(name, run) { await run(); console.log("PASS " + (++count) + ": " + name); }
 
-function fixture() {
+function fixture(browser = {}) {
     let next = 100;
     const templateFiles = new Map();
     const types = { "封面": "mAsset", "副标题": "text", "原作名": "text", "作者": "text", "译者": "text",
@@ -101,17 +101,17 @@ function fixture() {
     }
     function load(file) {
         const absolute = path.resolve(root, file);
-        if (absolute === path.join(root, "src/utils/core/formatOp.ts")) return { generateUniqueBlocked: () => id(next++), parseDateToTimestamp: () => null };
         if (absolute === path.join(root, "src/utils/core/getImg.ts")) return { getImage: async () => "", downloadCover: async () => "" };
         if (modules.has(absolute)) return modules.get(absolute).exports;
         const module = { exports: {} }; modules.set(absolute, module);
         const code = ts.transpileModule(fs.readFileSync(absolute, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-        new Function("require", "module", "exports", code)(name => {
+        new Function("require", "module", "exports", ...Object.keys(browser), code)(name => {
             if (name === "siyuan") return { fetchSyncPost, getFrontend: () => state.frontend };
             assert.ok(name.startsWith(".") || name.startsWith("@/"));
             const base = name.startsWith("@/") ? path.join(root, "src", name.slice(2)) : path.resolve(path.dirname(absolute), name);
             return load(fs.existsSync(base + ".ts") ? base + ".ts" : path.join(base, "index.ts"));
-        }, module, module.exports);
+        }, module, module.exports, ...Object.values(browser));
+        if (absolute === path.join(root, "src/utils/core/formatOp.ts")) module.exports.generateUniqueBlocked = () => id(next++);
         return module.exports;
     }
     const plugin = { i18n: {} };
@@ -126,7 +126,48 @@ function fixture() {
     });
 }
 
+function subjectFixture(labels, headingSubtitle) {
+    const spans = Object.entries(labels).map(([name, value]) => ({ textContent: name + ":", nextSibling: { textContent: value } }));
+    const subject = {
+        querySelector(selector) {
+            if (selector === "h1") return { textContent: "Synthetic book" };
+            if (selector === "#info") return {};
+            if (selector === 'h2.subtitle [property="v:subtitle"]' && headingSubtitle != null) return { textContent: headingSubtitle };
+            return null;
+        },
+        querySelectorAll: selector => selector === "span.pl" ? spans : [],
+    };
+    return fixture({
+        DOMParser: class { parseFromString() { return subject; } },
+        XPathResult: { FIRST_ORDERED_NODE_TYPE: 9 },
+        document: { evaluate: xpath => ({ singleNodeValue: xpath.includes('text()="副标题:"') ? { nodeValue: labels.副标题 } : null }) },
+    });
+}
+
 (async () => {
+    for (const [labels, heading, subtitle, publishDate, expectedDate] of [
+        [{ 出版时间: " 2007-1 " }, " 奶·蛋·肉·鱼 ", "奶·蛋·肉·鱼", "2007-1", new Date(2007, 0, 1)],
+        [{ 出版年: "2010年", 副标题: "传统" }, "新", "传统", "2010", new Date(2010, 0, 1)],
+        [{ 出版时间: "2007-1", 出版年: "2010" }, "  ", null, "2010", new Date(2010, 0, 1)],
+        [{ 出版年: "  ", 出版时间: "2013-8-1" }, undefined, null, "2013-8-1", new Date(2013, 7, 1)],
+        [{ 出版年: "", 出版时间: " " }, undefined, null, undefined, null],
+        [{}, undefined, null, undefined, null],
+    ]) await test("Douban subject fields " + JSON.stringify(labels), async () => {
+        const f = subjectFixture(labels, heading);
+        const book = await f.load("src/utils/douban/book/fetchBook.ts").fetchDoubanBook("/subject/1/");
+        assert.equal(book.subtitle, subtitle);
+        assert.equal(book.publishDate, publishDate);
+        assert.equal("publishTime" in book, false);
+        const result = await f.save({ ...book, noteTemplate: "副标题={{副标题}}" });
+        assert.equal(result.code, 0);
+        assert.equal(f.callsTo("/api/av/addAttributeViewKey").length, 0);
+        const cell = name => f.columns.find(column => column.key.name === name).values[0];
+        assert.equal(cell("副标题").text.content, subtitle || "");
+        assert.equal(cell("出版年").date.content, expectedDate?.getTime() ?? null);
+        assert.equal(cell("出版年").date.isNotEmpty, !!expectedDate);
+        assert.doesNotMatch(f.docs.get(result.rowBlockID), /{{副标题}}/);
+        assert.ok(f.docs.get(result.rowBlockID).includes("副标题=" + (subtitle || "")));
+    });
     for (const frontend of ["mobile", "desktop", "browser-mobile", "browser-desktop"]) await test("verified note creation on " + frontend, async () => {
         const f = fixture(); f.frontend = frontend;
         const result = await f.save(); assert.equal(result.code, 0);
